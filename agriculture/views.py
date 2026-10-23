@@ -142,30 +142,61 @@ def session_detail(request, session_id):
             'image_features_used': True,
         }
 
-    # Evaluate complete pipeline
-    pipeline_result = predict_growth(
-        ph          = latest_sensor.ph            if latest_sensor and latest_sensor.ph is not None else 6.6,
-        nitrogen    = latest_sensor.npk_nitrogen   if latest_sensor and latest_sensor.npk_nitrogen is not None else 62.0,
-        phosphorus  = latest_sensor.npk_phosphorus if latest_sensor and latest_sensor.npk_phosphorus is not None else 32.0,
-        potassium   = latest_sensor.npk_potassium  if latest_sensor and latest_sensor.npk_potassium is not None else 52.0,
-        temperature = latest_sensor.temperature    if latest_sensor and latest_sensor.temperature is not None else 28.0,
-        humidity    = latest_sensor.humidity       if latest_sensor and latest_sensor.humidity is not None else 64.0,
-        moisture    = latest_sensor.soil_moisture  if latest_sensor and latest_sensor.soil_moisture is not None else 48.0,
-        day_number  = session.days_since_sowing,
-        field_acres = session.field_acres,
-        session     = session,
-        image_features = img_features_for_pred,
-    )
+    # Only evaluate pipeline and predict growth when telemetry or records exist
+    has_sensor  = latest_sensor is not None
+    has_records = session.growth_records.exists()
+    has_data    = has_sensor or has_records
 
-    growth_trend         = pipeline_result['growth_trend']
-    risk_anomaly         = pipeline_result['risk_anomaly']
-    prediction_data      = pipeline_result['prediction']
-    irrigation_sugg      = pipeline_result['irrigation_suggestion']
-    nutrient_sugg        = pipeline_result['nutrient_suggestion']
-    crop_health_warn     = pipeline_result['crop_health_warning']
-    multimodal_state     = pipeline_result['multimodal_state']
-    sensor_stream        = multimodal_state['sensor_stream']
-    image_stream         = multimodal_state['image_stream']
+    if has_data:
+        pipeline_result = predict_growth(
+            ph          = latest_sensor.ph            if latest_sensor and latest_sensor.ph is not None else 6.6,
+            nitrogen    = latest_sensor.npk_nitrogen   if latest_sensor and latest_sensor.npk_nitrogen is not None else 62.0,
+            phosphorus  = latest_sensor.npk_phosphorus if latest_sensor and latest_sensor.npk_phosphorus is not None else 32.0,
+            potassium   = latest_sensor.npk_potassium  if latest_sensor and latest_sensor.npk_potassium is not None else 52.0,
+            temperature = latest_sensor.temperature    if latest_sensor and latest_sensor.temperature is not None else 28.0,
+            humidity    = latest_sensor.humidity       if latest_sensor and latest_sensor.humidity is not None else 64.0,
+            moisture    = latest_sensor.soil_moisture  if latest_sensor and latest_sensor.soil_moisture is not None else 48.0,
+            day_number  = session.days_since_sowing,
+            field_acres = session.field_acres,
+            session     = session,
+            image_features = img_features_for_pred,
+        )
+
+        growth_trend         = pipeline_result['growth_trend']
+        risk_anomaly         = pipeline_result['risk_anomaly']
+        prediction_data      = pipeline_result['prediction']
+        irrigation_sugg      = pipeline_result['irrigation_suggestion']
+        nutrient_sugg        = pipeline_result['nutrient_suggestion']
+        crop_health_warn     = pipeline_result['crop_health_warning']
+        multimodal_state     = pipeline_result['multimodal_state']
+        sensor_stream        = multimodal_state['sensor_stream']
+        image_stream         = multimodal_state['image_stream']
+
+        advisories = calculate_agronomic_advisory(
+            sensor_stream['ph'], sensor_stream['npk_nitrogen'],
+            sensor_stream['npk_phosphorus'], sensor_stream['npk_potassium'],
+            sensor_stream['temperature'], sensor_stream['humidity'],
+            sensor_stream['soil_moisture']
+        )
+        avg_health = (
+            session.growth_records
+            .exclude(health_score__isnull=True)
+            .order_by('-date')[:7]
+            .aggregate(avg=Avg('health_score'))['avg']
+        ) or pipeline_result.get('health_score')
+    else:
+        pipeline_result      = None
+        growth_trend         = None
+        risk_anomaly         = None
+        prediction_data      = None
+        irrigation_sugg      = None
+        nutrient_sugg        = None
+        crop_health_warn     = None
+        multimodal_state     = None
+        sensor_stream        = None
+        image_stream         = None
+        advisories           = []
+        avg_health           = None
 
     # Chart bootstrap data (4 DASHBOARD GRAPHS)
     growth_records = session.growth_records.order_by('day_number', 'slot')[:90]
@@ -180,7 +211,7 @@ def session_detail(request, session_id):
             chart_days.append(r.day_number)
             actual_heights.append(r.actual_height_cm)
             pred_heights.append(r.predicted_height_cm or r.actual_height_cm)
-            pred_yields.append(r.predicted_yield_per_acre or pipeline_result['predicted_yield_per_acre'])
+            pred_yields.append(r.predicted_yield_per_acre or (pipeline_result['predicted_yield_per_acre'] if pipeline_result else None))
             actual_greenness.append(r.actual_greenness_score)
             cov = r.actual_leaf_coverage_percent or 35.0
             actual_leaf_cov.append(cov)
@@ -192,16 +223,7 @@ def session_detail(request, session_id):
                 expansion_velocities.append(round(cov * 0.1, 1))
             prev_cov = cov
 
-    # Default seed points if session just started
-    if not chart_days:
-        chart_days = [max(1, session.days_since_sowing)]
-        actual_heights = [pipeline_result['predicted_height_cm']]
-        pred_heights = [pipeline_result['predicted_height_cm']]
-        pred_yields = [pipeline_result['predicted_yield_per_acre']]
-        actual_leaf_cov = [image_stream['green_coverage_percent']]
-        canopy_sizes = [image_stream.get('canopy_size_cm2', 360.0)]
-        expansion_velocities = [2.2]
-
+    # Do not auto-inject fake seed points when no real telemetry or images exist
     total_days = 60
     if session.expected_harvest:
         total_days = max(30, (session.expected_harvest - session.sowing_date).days)
@@ -225,25 +247,13 @@ def session_detail(request, session_id):
             dailygrowthrecord__session=session, processed=True,
         ).distinct().order_by('-uploaded_at')[:8]
     )
-    avg_health = (
-        session.growth_records
-        .exclude(health_score__isnull=True)
-        .order_by('-date')[:7]
-        .aggregate(avg=Avg('health_score'))['avg']
-    ) or pipeline_result['health_score']
-
-    advisories = calculate_agronomic_advisory(
-        sensor_stream['ph'], sensor_stream['npk_nitrogen'],
-        sensor_stream['npk_phosphorus'], sensor_stream['npk_potassium'],
-        sensor_stream['temperature'], sensor_stream['humidity'],
-        sensor_stream['soil_moisture']
-    )
 
     all_growth_records = session.growth_records.order_by('-date', '-slot')[:50]
     all_sensor_records = session.sensor_readings.order_by('-timestamp')[:50]
 
     return render(request, 'agriculture/session_detail.html', {
         'session':                   session,
+        'has_data':                  has_data,
         'latest_sensor':             latest_sensor,
         'latest_rec':                latest_rec,
         'sensor_stream':             sensor_stream,
@@ -262,7 +272,7 @@ def session_detail(request, session_id):
         'advisories':                advisories,
         'all_growth_records':        all_growth_records,
         'all_sensor_records':        all_sensor_records,
-        'avg_health':                round(avg_health, 1) if avg_health else 90.0,
+        'avg_health':                round(avg_health, 1) if avg_health else None,
         'icon':                      CROP_ICONS.get(session.crop_name, '🌱'),
         # JSON bootstrap for all 4 dashboard graphs
         'chart_days_json':           json.dumps(chart_days),
@@ -359,8 +369,8 @@ def api_delete_session(request, session_id):
 @require_http_methods(["POST"])
 def api_simulate_sensor(request, session_id):
     """
-    Generate realistic simulated IoT telemetry for demonstration/testing.
-    Feeds telemetry through the growth prediction pipeline and returns updated readings & advisories.
+    Generate realistic simulated IoT telemetry for demonstration/testing on explicit user request.
+    Feeds telemetry through the growth prediction pipeline and creates SensorData and DailyGrowthRecord.
     """
     session = get_object_or_404(CropSession, id=session_id)
     try:

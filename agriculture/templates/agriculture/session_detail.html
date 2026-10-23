@@ -951,37 +951,43 @@
               <span class="arch-node-title" style="color:var(--cyan)">
                 <i class="fa-solid fa-microchip"></i> SENSOR DATA (Continuous readings)
               </span>
+              {% if latest_sensor %}
               <span class="badge badge-cyan" id="badge-sensor-status">
                 <i class="fa-solid fa-wifi"></i> ESP32 Connected
               </span>
+              {% else %}
+              <span class="badge badge-slate" id="badge-sensor-status" style="background:var(--surface-elevated);color:var(--text-3);border:1px solid var(--border)">
+                <i class="fa-solid fa-satellite-dish"></i> Awaiting IoT Telemetry
+              </span>
+              {% endif %}
             </div>
 
             <div class="sensor-telemetry-row">
               <!-- Temperature -->
               <div class="sensor-mini-card">
                 <div class="sensor-mini-icon" style="color:var(--amber)"><i class="fa-solid fa-temperature-half"></i></div>
-                <div class="sensor-mini-val" id="tele-temp">{{ sensor_stream.temperature|default:"28.0"|floatformat:1 }}°C</div>
+                <div class="sensor-mini-val" id="tele-temp">{% if latest_sensor and latest_sensor.temperature is not None %}{{ latest_sensor.temperature|floatformat:1 }}°C{% else %}--{% endif %}</div>
                 <div class="sensor-mini-lbl">Temperature</div>
               </div>
 
               <!-- Humidity -->
               <div class="sensor-mini-card">
                 <div class="sensor-mini-icon" style="color:var(--blue)"><i class="fa-solid fa-droplet"></i></div>
-                <div class="sensor-mini-val" id="tele-humidity">{{ sensor_stream.humidity|default:"64"|floatformat:0 }}%</div>
+                <div class="sensor-mini-val" id="tele-humidity">{% if latest_sensor and latest_sensor.humidity is not None %}{{ latest_sensor.humidity|floatformat:0 }}%{% else %}--{% endif %}</div>
                 <div class="sensor-mini-lbl">Humidity</div>
               </div>
 
               <!-- Soil Moisture -->
               <div class="sensor-mini-card">
                 <div class="sensor-mini-icon" style="color:var(--cyan)"><i class="fa-solid fa-water"></i></div>
-                <div class="sensor-mini-val" id="tele-moisture">{{ sensor_stream.soil_moisture|default:"48"|floatformat:0 }}%</div>
+                <div class="sensor-mini-val" id="tele-moisture">{% if latest_sensor and latest_sensor.soil_moisture is not None %}{{ latest_sensor.soil_moisture|floatformat:0 }}%{% else %}--{% endif %}</div>
                 <div class="sensor-mini-lbl">Soil Moisture</div>
               </div>
 
               <!-- pH -->
               <div class="sensor-mini-card">
                 <div class="sensor-mini-icon" style="color:var(--primary)"><i class="fa-solid fa-flask"></i></div>
-                <div class="sensor-mini-val" id="tele-ph">{{ sensor_stream.ph|default:"6.6"|floatformat:1 }}</div>
+                <div class="sensor-mini-val" id="tele-ph">{% if latest_sensor and latest_sensor.ph is not None %}{{ latest_sensor.ph|floatformat:1 }}{% else %}--{% endif %}</div>
                 <div class="sensor-mini-lbl">Soil pH</div>
               </div>
 
@@ -989,7 +995,11 @@
               <div class="sensor-mini-card">
                 <div class="sensor-mini-icon" style="color:var(--purple)"><i class="fa-solid fa-cubes-stacked"></i></div>
                 <div class="sensor-mini-val" id="tele-npk" style="font-size:1rem;margin-top:3px">
-                  {{ sensor_stream.npk_nitrogen|floatformat:0 }}:{{ sensor_stream.npk_phosphorus|floatformat:0 }}:{{ sensor_stream.npk_potassium|floatformat:0 }}
+                  {% if latest_sensor and latest_sensor.npk_nitrogen is not None %}
+                  {{ latest_sensor.npk_nitrogen|floatformat:0 }}:{{ latest_sensor.npk_phosphorus|floatformat:0 }}:{{ latest_sensor.npk_potassium|floatformat:0 }}
+                  {% else %}
+                  --:--:--
+                  {% endif %}
                 </div>
                 <div class="sensor-mini-lbl">N : P : K</div>
               </div>
@@ -1013,7 +1023,7 @@
               <div class="feat-tile">
                 <span class="feat-label">Vapor Deficit (VPD)</span>
                 <span class="feat-val" id="proc-vpd" style="color:var(--cyan)">
-                  {{ sensor_stream.vpd_kpa|default:"1.34"|floatformat:2 }}
+                  {% if sensor_stream and sensor_stream.vpd_kpa is not None %}{{ sensor_stream.vpd_kpa|floatformat:2 }}{% else %}--{% endif %}
                 </span>
                 <span class="feat-unit">kPa Transpiration</span>
               </div>
@@ -1022,7 +1032,7 @@
               <div class="feat-tile">
                 <span class="feat-label">Moisture Index</span>
                 <span class="feat-val" id="proc-moist-status" style="color:var(--primary);font-size:1.05rem">
-                  {{ sensor_stream.moisture_status|default:"Adequate" }}
+                  {% if sensor_stream and sensor_stream.moisture_status %}{{ sensor_stream.moisture_status }}{% else %}Awaiting Data{% endif %}
                 </span>
                 <span class="feat-unit">Rhizosphere Water</span>
               </div>
@@ -1031,7 +1041,7 @@
               <div class="feat-tile">
                 <span class="feat-label">Thermal Status</span>
                 <span class="feat-val" id="proc-thermal" style="color:var(--amber);font-size:1.05rem">
-                  {{ sensor_stream.thermal_status|default:"Optimal" }}
+                  {% if sensor_stream and sensor_stream.thermal_status %}{{ sensor_stream.thermal_status }}{% else %}Awaiting Data{% endif %}
                 </span>
                 <span class="feat-unit">Metabolic Window</span>
               </div>
@@ -1040,7 +1050,7 @@
               <div class="feat-tile">
                 <span class="feat-label">pH Status</span>
                 <span class="feat-val" id="proc-ph-status" style="color:var(--text);font-size:1.05rem">
-                  {{ sensor_stream.ph_status|default:"Neutral" }}
+                  {% if sensor_stream and sensor_stream.ph_status %}{{ sensor_stream.ph_status }}{% else %}Awaiting Data{% endif %}
                 </span>
                 <span class="feat-unit">Nutrient Bio-availability</span>
               </div>
@@ -1049,18 +1059,18 @@
               <div class="feat-tile">
                 <span class="feat-label">NPK Balance</span>
                 <span class="feat-val" id="proc-npk-balance" style="color:var(--purple);font-size:1.05rem">
-                  {{ sensor_stream.npk_balance|default:"Balanced" }}
+                  {% if sensor_stream and sensor_stream.npk_balance %}{{ sensor_stream.npk_balance }}{% else %}Awaiting Data{% endif %}
                 </span>
                 <span class="feat-unit">Macro-Nutrient Ratio</span>
               </div>
             </div>
 
             <div style="margin-top:12px;padding:8px 12px;background:var(--surface);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;color:var(--text-3)">
-              <span>Nitrogen Level: <strong style="color:var(--text)">{{ sensor_stream.npk_nitrogen|floatformat:0 }} mg/kg</strong></span>
+              <span>Nitrogen Level: <strong style="color:var(--text)">{% if latest_sensor and latest_sensor.npk_nitrogen is not None %}{{ latest_sensor.npk_nitrogen|floatformat:0 }} mg/kg{% else %}--{% endif %}</strong></span>
               <span>&bull;</span>
-              <span>Phosphorus: <strong style="color:var(--text)">{{ sensor_stream.npk_phosphorus|floatformat:0 }} mg/kg</strong></span>
+              <span>Phosphorus: <strong style="color:var(--text)">{% if latest_sensor and latest_sensor.npk_phosphorus is not None %}{{ latest_sensor.npk_phosphorus|floatformat:0 }} mg/kg{% else %}--{% endif %}</strong></span>
               <span>&bull;</span>
-              <span>Potassium: <strong style="color:var(--text)">{{ sensor_stream.npk_potassium|floatformat:0 }} mg/kg</strong></span>
+              <span>Potassium: <strong style="color:var(--text)">{% if latest_sensor and latest_sensor.npk_potassium is not None %}{{ latest_sensor.npk_potassium|floatformat:0 }} mg/kg{% else %}--{% endif %}</strong></span>
             </div>
           </div>
 
@@ -1084,7 +1094,7 @@
               Combined Image & Sensor Features
             </span>
             <span class="badge badge-green">
-              Health Score: <strong id="val-health-score">{{ prediction_data.health_score|default:"90" }}%</strong>
+              Health Score: <strong id="val-health-score">{% if prediction_data and prediction_data.health_score %}{{ prediction_data.health_score }}%{% elif avg_health %}{{ avg_health|floatformat:0 }}%{% else %}--{% endif %}</strong>
             </span>
           </div>
         </div>
@@ -1124,8 +1134,8 @@
             <div>
               <div style="font-size:0.86rem;font-weight:700">Historical Crop Data</div>
               <div style="font-size:0.72rem;color:var(--text-3)">
-                Velocity: <span id="val-hist-vel">+{{ multimodal_state.historical_context.height_velocity_cm_day|default:"1.1" }} cm/day</span> &bull; 
-                GDD: {{ multimodal_state.historical_context.cumulative_gdd|default:"240" }}°C
+                Velocity: <span id="val-hist-vel">{% if multimodal_state and multimodal_state.historical_context.height_velocity_cm_day %}+{{ multimodal_state.historical_context.height_velocity_cm_day }} cm/day{% else %}--{% endif %}</span> &bull; 
+                GDD: {% if multimodal_state and multimodal_state.historical_context.cumulative_gdd %}{{ multimodal_state.historical_context.cumulative_gdd }}°C{% else %}--{% endif %}
               </div>
             </div>
           </div>
@@ -1178,8 +1188,8 @@
             <span class="arch-node-title" style="color:var(--primary)">
               <i class="fa-solid fa-arrow-trend-up"></i> GROWTH TREND
             </span>
-            <span class="badge badge-green" id="badge-trend-status">
-              {{ growth_trend.height_trend.status|default:"On Track" }}
+            <span class="badge {% if growth_trend %}badge-green{% else %}badge-slate{% endif %}" id="badge-trend-status">
+              {{ growth_trend.height_trend.status|default:"Awaiting Data" }}
             </span>
           </div>
 
@@ -1190,7 +1200,7 @@
               <div style="font-size:0.72rem;color:var(--text-3)">Lifecycle completion</div>
             </div>
             <div class="triad-item-value" style="color:var(--primary)">
-              <span id="trend-progression">{{ growth_trend.progression_pct|default:"23" }}%</span>
+              <span id="trend-progression">{% if growth_trend and growth_trend.progression_pct %}{{ growth_trend.progression_pct }}%{% else %}--{% endif %}</span>
             </div>
           </div>
 
@@ -1201,7 +1211,7 @@
               <div style="font-size:0.72rem;color:var(--text-3)">Elongation velocity</div>
             </div>
             <div class="triad-item-value" style="color:var(--text)">
-              <span id="trend-height-vel">+{{ growth_trend.height_trend.velocity_cm_day|default:"1.1" }} cm/day</span>
+              <span id="trend-height-vel">{% if growth_trend and growth_trend.height_trend.velocity_cm_day %}+{{ growth_trend.height_trend.velocity_cm_day }} cm/day{% else %}--{% endif %}</span>
             </div>
           </div>
 
@@ -1212,7 +1222,7 @@
               <div style="font-size:0.72rem;color:var(--text-3)">Ground spread rate</div>
             </div>
             <div class="triad-item-value" style="color:var(--cyan)">
-              <span id="trend-canopy-vel">+{{ growth_trend.canopy_expansion.expansion_rate_pct_day|default:"2.2" }}%/day</span>
+              <span id="trend-canopy-vel">{% if growth_trend and growth_trend.canopy_expansion.expansion_rate_pct_day %}+{{ growth_trend.canopy_expansion.expansion_rate_pct_day }}%/day{% else %}--{% endif %}</span>
             </div>
           </div>
         </div>
@@ -1223,8 +1233,8 @@
             <span class="arch-node-title" style="color:var(--amber)">
               <i class="fa-solid fa-triangle-exclamation"></i> RISK / ANOMALY
             </span>
-            <span class="badge {% if risk_anomaly.abnormal_growth.detected %}badge-red{% else %}badge-green{% endif %}" id="badge-risk-status">
-              {% if risk_anomaly.abnormal_growth.detected %}Anomaly Detected{% else %}Normal Range{% endif %}
+            <span class="badge {% if risk_anomaly %}{% if risk_anomaly.abnormal_growth.detected %}badge-red{% else %}badge-green{% endif %}{% else %}badge-slate{% endif %}" id="badge-risk-status">
+              {% if risk_anomaly %}{% if risk_anomaly.abnormal_growth.detected %}Anomaly Detected{% else %}Normal Range{% endif %}{% else %}Awaiting Data{% endif %}
             </span>
           </div>
 
@@ -1233,12 +1243,12 @@
             <div>
               <div class="triad-item-label">Abnormal Growth</div>
               <div style="font-size:0.72rem;color:var(--text-3)" id="risk-abnormal-sub">
-                {{ risk_anomaly.abnormal_growth.reason|default:"Normal trajectory"|truncatechars:32 }}
+                {% if risk_anomaly and risk_anomaly.abnormal_growth.reason %}{{ risk_anomaly.abnormal_growth.reason|truncatechars:32 }}{% else %}Awaiting sensor data{% endif %}
               </div>
             </div>
             <div class="triad-item-value">
-              <span class="badge {% if risk_anomaly.abnormal_growth.detected %}badge-red{% else %}badge-green{% endif %}">
-                {{ risk_anomaly.abnormal_growth.severity|default:"Safe" }}
+              <span class="badge {% if risk_anomaly and risk_anomaly.abnormal_growth.detected %}badge-red{% elif risk_anomaly %}badge-green{% else %}badge-slate{% endif %}">
+                {% if risk_anomaly and risk_anomaly.abnormal_growth.severity %}{{ risk_anomaly.abnormal_growth.severity }}{% else %}--{% endif %}
               </span>
             </div>
           </div>
@@ -1248,14 +1258,18 @@
             <div>
               <div class="triad-item-label">Nutrient Deficiency</div>
               <div style="font-size:0.72rem;color:var(--text-3)">
-                {{ risk_anomaly.nutrient_deficiency.npk_summary|default:"NPK in range" }}
+                {% if risk_anomaly and risk_anomaly.nutrient_deficiency.npk_summary %}{{ risk_anomaly.nutrient_deficiency.npk_summary }}{% else %}Awaiting telemetry{% endif %}
               </div>
             </div>
             <div class="triad-item-value">
+              {% if risk_anomaly %}
               {% if risk_anomaly.nutrient_deficiency.detected %}
               <span class="badge badge-amber">{{ risk_anomaly.nutrient_deficiency.count }} Deficit</span>
               {% else %}
               <span class="badge badge-green">Balanced</span>
+              {% endif %}
+              {% else %}
+              <span class="badge badge-slate">--</span>
               {% endif %}
             </div>
           </div>
@@ -1266,8 +1280,8 @@
               <div class="triad-item-label">Disease Risk Index</div>
               <div style="font-size:0.72rem;color:var(--text-3)">Microclimate pathogen flag</div>
             </div>
-            <div class="triad-item-value" style="color:{% if risk_anomaly.disease_risk_indicators.risk_level == 'Critical' %}var(--red){% elif risk_anomaly.disease_risk_indicators.risk_level == 'Moderate' %}var(--amber){% else %}var(--primary){% endif %}">
-              <span>{{ risk_anomaly.disease_risk_indicators.risk_level|default:"Low" }} ({{ risk_anomaly.disease_risk_indicators.risk_score|default:"15" }}%)</span>
+            <div class="triad-item-value" style="color:{% if risk_anomaly and risk_anomaly.disease_risk_indicators.risk_level == 'Critical' %}var(--red){% elif risk_anomaly and risk_anomaly.disease_risk_indicators.risk_level == 'Moderate' %}var(--amber){% else %}var(--primary){% endif %}">
+              <span>{% if risk_anomaly and risk_anomaly.disease_risk_indicators.risk_level %}{{ risk_anomaly.disease_risk_indicators.risk_level }} ({{ risk_anomaly.disease_risk_indicators.risk_score }}%){% else %}--{% endif %}</span>
             </div>
           </div>
         </div>
@@ -1288,8 +1302,10 @@
               <div style="font-size:0.72rem;color:var(--text-3)">7-day forecast / harvest</div>
             </div>
             <div class="triad-item-value" style="color:var(--primary)">
-              <span id="pred-future-height">{{ prediction_data.future_plant_height_cm.in_7_days|default:"28.5" }} cm</span>
-              <span style="font-size:0.72rem;color:var(--text-3)"> (mature {{ prediction_data.future_plant_height_cm.mature_harvest|default:"52" }} cm)</span>
+              <span id="pred-future-height">{% if prediction_data and prediction_data.future_plant_height_cm.in_7_days %}{{ prediction_data.future_plant_height_cm.in_7_days }} cm{% else %}--{% endif %}</span>
+              {% if prediction_data and prediction_data.future_plant_height_cm.mature_harvest %}
+              <span style="font-size:0.72rem;color:var(--text-3)"> (mature {{ prediction_data.future_plant_height_cm.mature_harvest }} cm)</span>
+              {% endif %}
             </div>
           </div>
 
@@ -1300,7 +1316,7 @@
               <div style="font-size:0.72rem;color:var(--text-3)">Harvest projection</div>
             </div>
             <div class="triad-item-value" style="color:var(--cyan)">
-              <span id="pred-expected-yield">{{ prediction_data.expected_yield_per_acre.yield_kg|default:"520.0" }} kg/ac</span>
+              <span id="pred-expected-yield">{% if prediction_data and prediction_data.expected_yield_per_acre.yield_kg %}{{ prediction_data.expected_yield_per_acre.yield_kg }} kg/ac{% else %}--{% endif %}</span>
             </div>
           </div>
 
@@ -1311,7 +1327,7 @@
               <div style="font-size:0.72rem;color:var(--text-3)">Phenological classification</div>
             </div>
             <div class="triad-item-value" style="color:var(--purple)">
-              <span id="pred-stage-name">{{ prediction_data.growth_stage_prediction.current_stage|default:"Vegetative" }}</span>
+              <span id="pred-stage-name">{% if prediction_data and prediction_data.growth_stage_prediction.current_stage %}{{ prediction_data.growth_stage_prediction.current_stage }}{% else %}Awaiting Data{% endif %}</span>
             </div>
           </div>
         </div>
@@ -1517,6 +1533,18 @@
   <!-- TAB 2: DASHBOARD GRAPHS (DETAILED FULL-CANVAS VIEW)                       -->
   <!-- ========================================================================= -->
   <div id="tab-graphs" class="tab-pane">
+    {% if not has_data %}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;text-align:center;margin-bottom:24px">
+      <i class="fa-solid fa-chart-line" style="font-size:2.2rem;color:var(--cyan);margin-bottom:10px"></i>
+      <h3 style="font-size:1.05rem;margin-bottom:4px">No Growth Telemetry Recorded Yet</h3>
+      <p style="font-size:0.82rem;color:var(--text-3);max-width:500px;margin:0 auto 14px">
+        This session is freshly initialized. Click <strong>Simulate Telemetry</strong> to test telemetry or stream real ESP32 sensor packets.
+      </p>
+      <button class="btn btn-primary btn-sm" onclick="triggerSessionSim({{ session.id }})">
+        <i class="fa-solid fa-bolt"></i> Simulate Telemetry Now
+      </button>
+    </div>
+    {% endif %}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
       <!-- Detailed Height Trajectory -->
       <div class="arch-card">
@@ -1683,9 +1711,15 @@
         </div>
         {% empty %}
         <div style="text-align:center;padding:32px 10px;color:var(--text-3)">
+          {% if has_data %}
           <i class="fa-solid fa-circle-check" style="font-size:2.2rem;color:var(--primary);margin-bottom:10px"></i>
           <p style="font-weight:700">All Parameters in Optimal Range</p>
           <p style="font-size:0.8rem">Crop is growing under ideal soil chemistry & microclimate conditions.</p>
+          {% else %}
+          <i class="fa-solid fa-satellite-dish" style="font-size:2.2rem;color:var(--cyan);margin-bottom:10px"></i>
+          <p style="font-weight:700">Awaiting Telemetry Readings</p>
+          <p style="font-size:0.8rem">Click "Simulate Telemetry" above or transmit sensor data to generate real-time agronomic advisories.</p>
+          {% endif %}
         </div>
         {% endfor %}
       </div>
@@ -1761,7 +1795,7 @@
             {% empty %}
             <tr>
               <td colspan="8" style="text-align:center;padding:32px;color:var(--text-3)">
-                No records logged yet. Trigger telemetry simulation or upload a photo to generate records.
+                No records logged yet. Transmitted IoT sensor readings and daily crop photo captures will appear here.
               </td>
             </tr>
             {% endfor %}
@@ -1909,11 +1943,13 @@
     openModal('upload-modal');
   }
 
-  // Live Telemetry Simulation with Multimodal Pipeline Refresh
+  // On-demand Telemetry Simulation (Triggered by user only)
   async function triggerSessionSim(sessionId) {
     const btn = document.getElementById('btn-quick-sim');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Reading Sensors...';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Simulating Telemetry...';
+    }
 
     try {
       const res = await fetch(`/api/sessions/${sessionId}/simulate-sensor`, {
@@ -1923,18 +1959,21 @@
       });
       const data = await res.json();
       if (data.status === 'ok') {
-        toast(`Sensor reading captured! Recalculating Multimodal State...`, 'ok');
-        // Live update pipeline endpoint
-        await refreshPipelineData(sessionId);
-        setTimeout(() => location.reload(), 1100);
+        toast(`Telemetry simulated! pH: ${data.sensor.ph}, Temp: ${data.sensor.temperature}°C, Moisture: ${data.sensor.soil_moisture}%`, 'ok');
+        setTimeout(() => location.reload(), 900);
       } else {
         toast('Simulation failed: ' + (data.message || 'Error'), 'err');
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Simulate Telemetry';
+        }
       }
     } catch (e) {
       toast('Failed to reach IoT engine', 'err');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Simulate Telemetry';
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Simulate Telemetry';
+      }
     }
   }
 
@@ -2120,23 +2159,25 @@
 
   // ── 4 DASHBOARD GRAPHS INITIALIZATION (Chart.js) ──
   document.addEventListener('DOMContentLoaded', () => {
-    const labels = chartDays.length ? chartDays.map(d => 'Day ' + d) : ['Day 1', 'Day 10', 'Day 20', 'Day 30', 'Day 40', 'Day 50', 'Day 60'];
-    const pHeights = predHeights.length ? predHeights : [5, 12, 22, 35, 46, 51, 52];
-    const aHeights = actualHeights.length ? actualHeights : [5, 11, null, null, null, null, null];
-    const iHeights = idealHeights.length ? idealHeights : [5, 13, 24, 38, 48, 52, 53];
+    const hasData = chartDays && chartDays.length > 0;
+    const labels = hasData ? chartDays.map(d => 'Day ' + d) : (idealDays.length ? idealDays.map(d => 'Day ' + d) : []);
+    const pHeights = hasData ? predHeights : [];
+    const aHeights = hasData ? actualHeights : [];
+    const iHeights = idealHeights && idealHeights.length ? idealHeights : [];
 
-    const lCov     = actualLeafCov.length ? actualLeafCov : [10, 22, 42, 60, 75, 82, 82];
-    const cSizes   = canopySizes.length ? canopySizes : [90, 198, 378, 540, 675, 738, 738];
+    const lCov     = hasData ? actualLeafCov : [];
+    const cSizes   = hasData ? canopySizes : [];
 
-    const pYield   = predYields.length ? predYields : [180, 240, 310, 420, 490, 530, 550];
-    const iYield   = idealYields.length ? idealYields : [200, 260, 340, 440, 500, 520, 520];
+    const pYield   = hasData ? predYields : [];
+    const iYield   = idealYields && idealYields.length ? idealYields : [];
 
     // Sensor time labels & series
-    const sTimes    = sensorHistory.length ? sensorHistory.map(s => s.time_label || 'T') : ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
-    const sTemps    = sensorHistory.length ? sensorHistory.map(s => s.temperature) : [24, 27, 31, 32, 29, 26];
-    const sHumids   = sensorHistory.length ? sensorHistory.map(s => s.humidity) : [72, 65, 54, 52, 62, 70];
-    const sMoists   = sensorHistory.length ? sensorHistory.map(s => s.soil_moisture) : [52, 50, 47, 46, 45, 48];
-    const sPhs      = sensorHistory.length ? sensorHistory.map(s => s.ph) : [6.5, 6.6, 6.6, 6.7, 6.6, 6.6];
+    const hasSensors = sensorHistory && sensorHistory.length > 0;
+    const sTimes    = hasSensors ? sensorHistory.map(s => s.time_label || 'T') : [];
+    const sTemps    = hasSensors ? sensorHistory.map(s => s.temperature) : [];
+    const sHumids   = hasSensors ? sensorHistory.map(s => s.humidity) : [];
+    const sMoists   = hasSensors ? sensorHistory.map(s => s.soil_moisture) : [];
+    const sPhs      = hasSensors ? sensorHistory.map(s => s.ph) : [];
 
     // ── Graph 1: Plant Height Trend ──
     function createHeightChart(canvasId) {
