@@ -1,0 +1,2 @@
+[2026-10-28T17:39:13] classes=38 test_acc=36.28% balanced=36.40% macroF1=31.90% epochs_run=3
+[2026-10-28T18:50:11] classes=38 test_acc=97.70% balanced=97.72% macroF1=97.20% epochs_run=12

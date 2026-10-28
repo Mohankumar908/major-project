@@ -74,16 +74,48 @@ def _train_and_save_growth_model():
         raise RuntimeError("train_growth_model.py failed — check console output.")
 
 
+_GROWTH_CACHE = {'mtime': None, 'bundle': None}
+
+
 def load_growth_model():
-    """Load the Gradient Boosting / XGBoost ensemble dict from pkl."""
+    """Load growth_model.pkl (cached; reloads automatically after a retrain)."""
     if not GROWTH_MODEL_PATH.exists():
         _train_and_save_growth_model()
+    mtime = GROWTH_MODEL_PATH.stat().st_mtime
+    if _GROWTH_CACHE['bundle'] is not None and _GROWTH_CACHE['mtime'] == mtime:
+        return _GROWTH_CACHE['bundle']
     d = joblib.load(GROWTH_MODEL_PATH)
-    if 'yield_rf' not in d and 'yield_xgb' not in d:
-        print("[ML] Old pkl format detected — retraining with Gradient Boosting / XGBoost …")
+    if 'models' not in d and 'yield_rf' not in d and 'yield_xgb' not in d:
+        print("[ML] Unknown pkl format - retraining ...")
         _train_and_save_growth_model()
         d = joblib.load(GROWTH_MODEL_PATH)
+        mtime = GROWTH_MODEL_PATH.stat().st_mtime
+    _GROWTH_CACHE.update(mtime=mtime, bundle=d)
     return d
+
+
+def slot_sensor_average(session, day=None, slot=None):
+    """
+    Mean of the real IoT readings of a session for one local day and slot
+    (morning < 14:00 local time, evening otherwise). Simulator readings
+    (device_id starting with ESP32_SIM) are ignored.
+    Returns (dict feature -> mean or None, number_of_readings).
+    """
+    from django.utils import timezone
+    from .models import SensorData
+    fields = ['ph', 'npk_nitrogen', 'npk_phosphorus', 'npk_potassium',
+              'temperature', 'humidity', 'soil_moisture']
+    day = day or timezone.localdate()
+    qs = (SensorData.objects.filter(session=session, timestamp__date=day)
+          .exclude(device_id__startswith='ESP32_SIM'))
+    rows = [r for r in qs
+            if slot is None or
+            ('morning' if timezone.localtime(r.timestamp).hour < 14 else 'evening') == slot]
+    out = {}
+    for f in fields:
+        vals = [getattr(r, f) for r in rows if getattr(r, f) is not None]
+        out[f] = round(sum(vals) / len(vals), 3) if vals else None
+    return out, len(rows)
 
 
 def _run_model_inference(X_s, d, target='yield'):
@@ -486,7 +518,22 @@ def run_growth_prediction_model(multimodal_state, field_acres=1.0):
         temp, hum, moist, day_num,
         gs, lcp, lan,
     ]])
-    X_s = d['scaler'].transform(X)
+    if 'models' in d:
+        import pandas as pd
+        X_df = pd.DataFrame(X, columns=d['features'])
+        pred_yield  = round(float(d['models']['yield_per_acre_kg'].predict(X_df)[0]), 1)
+        pred_height = round(float(d['models']['height_cm'].predict(X_df)[0]), 1)
+        _m = d.get('metrics', {})
+        yield_acc  = (_m.get('yield_per_acre_kg') or {}).get('r2_percent') or 0.0
+        height_acc = (_m.get('height_cm') or {}).get('r2_percent') or 0.0
+        yield_mae  = (_m.get('yield_per_acre_kg') or {}).get('mae') or 12.7
+    else:
+        X_s = d['scaler'].transform(X)
+        pred_yield  = round(_run_model_inference(X_s, d, target='yield'), 1)
+        pred_height = round(_run_model_inference(X_s, d, target='height'), 1)
+        yield_acc  = d.get('yield_accuracy',  93.3)
+        height_acc = d.get('height_accuracy', 98.9)
+        yield_mae  = d.get('yield_mae', 12.7)
 
     # ML Inference
     pred_yield  = round(_run_model_inference(X_s, d, target='yield'), 1)
@@ -669,7 +716,7 @@ def run_growth_prediction_model(multimodal_state, field_acres=1.0):
         'expected_yield_per_acre': {
             'yield_kg': pred_yield,
             'confidence_r2': yield_acc,
-            'confidence_interval_kg': round(d.get('yield_mae', 12.7), 1),
+            'confidence_interval_kg': round(yield_mae, 1),
         },
         'growth_stage_prediction': {
             'current_stage': stage,
@@ -1408,3 +1455,48 @@ def predict_disease(image_path):
 
     return diseased, disease_name, confidence, model_acc, treatment, low_confidence, top_predictions
 
+
+from agriculture.ml_utils import extract_image_features
+
+def build_growth_input(sensor_average, image_path, day_number):
+    """
+    sensor_average: dictionary of averaged live sensor values.
+    image_path: path to today's actual morning or evening photo.
+    """
+    image = extract_image_features(image_path)
+
+    return {
+        "ph": sensor_average["ph"],
+        "npk_nitrogen": sensor_average["npk_nitrogen"],
+        "npk_phosphorus": sensor_average["npk_phosphorus"],
+        "npk_potassium": sensor_average["npk_potassium"],
+        "temperature": sensor_average["temperature"],
+        "humidity": sensor_average["humidity"],
+        "soil_moisture": sensor_average["soil_moisture"],
+        "day_number": day_number,
+        "greenness_score": image["greenness_score"],
+        "leaf_coverage_percent": image["leaf_coverage_percent"],
+        "leaf_area_norm": image["leaf_area_norm"],
+    }
+
+
+
+import joblib
+import pandas as pd
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "ml_models" / "growth_model.pkl"
+
+def predict_growth_from_observation(observation):
+    bundle = joblib.load(MODEL_PATH)
+    X = pd.DataFrame(
+        [[observation[name] for name in bundle["features"]]],
+        columns=bundle["features"],
+    )
+
+    output = {}
+    for target, model in bundle["models"].items():
+        output[target] = round(float(model.predict(X)[0]), 2)
+
+    return output

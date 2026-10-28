@@ -260,3 +260,20 @@ Example: Model Accuracy 95%, Confidence 72%
 3. **Fine-tune CNN** on photos taken with our own camera setup (same conditions as deployment)
 4. **Add LSTM time-series model** for yield forecasting using 7-day sensor history
 5. **Automate daily model retraining** as new field data accumulates
+
+
+
+
+
+Each slot (morning and evening):
+
+Let the ESP32 send readings for 2–3 minutes.
+Upload the photo in the app. The prediction is made and stored then.
+Measure the plant with a ruler and save it. Session id is the number in the URL /session/<id>/:
+python retrain_growth_model.py --set-height 12.5 --session 1
+
+For a past slot, add --date 2026-10-30 --slot evening.
+
+The server retrains itself after every 2 new measured rows. To retrain at once, add --retrain to the command above or run python retrain_growth_model.py. To see what is labelled:
+
+python retrain_growth_model.py --status

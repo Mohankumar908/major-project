@@ -1,0 +1,103 @@
+PLANT DISEASE CNN - TEST REPORT
+Date: 2026-10-28T18:50:11
+Model: ResNet-18 transfer learning, input 224x224, 38 classes
+Device: cuda   Training time: 38.9 min
+
+DATA
+  Root: E:\major project\major-project\dataset\raw
+  Views: color, grayscale, segmented
+  Split by PHOTO (all views of a photo stay together): train 38886 / val 8308 / test 8308 photos
+  Test images evaluated: 24392
+  Background replacement during training: 50% of samples
+
+TEST RESULTS (held out, used once)
+  Accuracy                 : 97.70%
+  Balanced accuracy        : 97.72%   (mean per-class recall)
+  Macro F1                 : 97.20%
+  Calibration error (ECE)  : 8.41%   (lower = confidence can be trusted)
+  Mean confidence          : 89.30%
+  Accuracy per image type  : color 98.68%, grayscale 96.27%, segmented 98.15%
+
+CONFIDENCE THRESHOLD (what the app's low-confidence flag should be)
+  threshold  coverage  accuracy-above-threshold
+      0.50     98.1%     98.48%
+      0.60     96.7%     98.95%
+      0.70     95.0%     99.28%
+      0.80     91.7%     99.63%
+      0.90     69.3%     99.81%
+      0.95     12.7%     99.77%
+
+PER-CLASS (precision / recall / F1 / test images)
+  Tomato___Early_blight                              87.3   90.2   88.7    450
+  Potato___healthy                                   87.1   92.4   89.7     66
+  Tomato___Target_Spot                               87.8   93.7   90.6    630
+  Corn_(maize)___Cercospora_leaf_spot Gray_leaf_sp   85.7   97.4   91.2    228
+  Tomato___Bacterial_spot                            93.7   92.8   93.2    957
+  Tomato___Late_blight                               95.2   92.3   93.7    858
+  Tomato___Tomato_mosaic_virus                       88.7  100.0   94.0    165
+  Corn_(maize)___Northern_Leaf_Blight                98.5   90.2   94.2    441
+  Tomato___Spider_mites Two-spotted_spider_mite      90.5   98.7   94.4    753
+  Peach___healthy                                    90.0  100.0   94.7    162
+  Tomato___Septoria_leaf_spot                        96.4   94.3   95.4    795
+  Tomato___Leaf_Mold                                 95.6   96.2   95.9    426
+  Potato___Late_blight                               97.0   94.9   96.0    450
+  Pepper,_bell___Bacterial_spot                      96.7   98.4   97.6    447
+  Tomato___healthy                                   98.2   97.5   97.8    714
+  Tomato___Tomato_Yellow_Leaf_Curl_Virus             99.9   96.4   98.1   2409
+  Grape___Black_rot                                  97.6   98.9   98.2    531
+  Grape___Esca_(Black_Measles)                       99.3   98.1   98.7    621
+  Pepper,_bell___healthy                             99.1   98.8   98.9    663
+  Peach___Bacterial_spot                             99.7   98.4   99.1   1031
+  Cherry_(including_sour)___healthy                  99.0   99.2   99.1    384
+  Apple___Apple_scab                                 99.6   98.6   99.1    282
+  Potato___Early_blight                              99.1   99.1   99.1    450
+  Apple___healthy                                    99.3   99.1   99.2    738
+  Corn_(maize)___Common_rust_                        98.9  100.0   99.4    540
+  Blueberry___healthy                                99.0  100.0   99.5    675
+  Apple___Cedar_apple_rust                           99.2  100.0   99.6    123
+  Strawberry___Leaf_scorch                           99.4   99.8   99.6    498
+  Apple___Black_rot                                  99.6   99.6   99.6    279
+  Cherry_(including_sour)___Powdery_mildew          100.0   99.6   99.8    471
+  Grape___Leaf_blight_(Isariopsis_Leaf_Spot)        100.0   99.6   99.8    483
+  Soybean___healthy                                 100.0   99.7   99.8   2289
+  Orange___Haunglongbing_(Citrus_greening)          100.0   99.7   99.8   2478
+  Corn_(maize)___healthy                            100.0   99.8   99.9    522
+  Raspberry___healthy                               100.0  100.0  100.0    165
+  Grape___healthy                                   100.0  100.0  100.0    189
+  Squash___Powdery_mildew                           100.0  100.0  100.0    825
+  Strawberry___healthy                              100.0  100.0  100.0    204
+
+MOST COMMON MISTAKES (true -> predicted)
+     50  Tomato___Tomato_Yellow_Leaf_Curl_Virus  ->  Tomato___Bacterial_spot
+     37  Corn_(maize)___Northern_Leaf_Blight  ->  Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot
+     28  Tomato___Bacterial_spot  ->  Tomato___Target_Spot
+     27  Tomato___Target_Spot  ->  Tomato___Spider_mites Two-spotted_spider_mite
+     23  Tomato___Tomato_Yellow_Leaf_Curl_Virus  ->  Tomato___Spider_mites Two-spotted_spider_mite
+     21  Tomato___Late_blight  ->  Tomato___Early_blight
+     17  Tomato___Septoria_leaf_spot  ->  Tomato___Target_Spot
+     16  Peach___Bacterial_spot  ->  Peach___healthy
+     14  Tomato___Early_blight  ->  Tomato___Target_Spot
+     13  Tomato___Bacterial_spot  ->  Tomato___Early_blight
+
+TRAINING CURVE (validation)
+  epoch   loss    val acc   val balanced
+      1  2.5834    66.86%     67.98%
+      2  2.3127    73.70%     72.53%
+      3  1.4475    90.03%     89.99%
+      4  1.1442    93.17%     93.03%
+      5  1.0551    92.59%     93.48%
+      6  0.9837    94.23%     94.33%
+      7  0.9363    96.11%     96.10%
+      8  0.8940    95.71%     96.20%
+      9  0.8531    97.01%     96.84%
+     10  0.8226    97.67%     97.76%
+     11  0.8082    98.14%     98.12%
+     12  0.7954    98.15%     98.19%
+
+HONEST NOTES
+  - PlantVillage = single leaves on plain lab backgrounds. These scores
+    describe that kind of image; field photos score lower.
+  - Photos of the same physical leaf can still look alike across splits,
+    so treat the test number as optimistic.
+  - Green gram is NOT a PlantVillage class. For it, add your own labelled
+    photos with --extra and retrain; otherwise predictions are guesses.

@@ -1,0 +1,37 @@
+SMART AGRICULTURE - INITIAL TRAINING REPORT
+Date: 2026-10-28T11:42:11
+Model version: multimodal-rf-v2
+
+DATA
+  Baseline CSV rows : 3000  (SYNTHETIC labels and image columns)
+  Real photos used  : 53  (unlabelled, used only to calibrate image scale)
+  Image calibration : ON
+  Features          : ph, npk_nitrogen, npk_phosphorus, npk_potassium, temperature, humidity, soil_moisture, day_number, greenness_score, leaf_coverage_percent, leaf_area_norm
+
+REAL vs SYNTHETIC IMAGE SCALE (before calibration)
+  greenness_score: synthetic mean 60.44 (max 95.0)  | real mean 28.81 (max 63.0)
+  leaf_coverage_percent: synthetic mean 44.52 (max 82.15)  | real mean 13.63 (max 70.94)
+
+TARGET: height_cm
+  R2 (20% hold-out)       : 98.9%
+  R2 (5-fold CV)          : 98.7% +/- 0.09
+  Accuracy (within +/-2 cm) : 73.0%
+  MAE                     : 1.424
+  RMSE                    : 1.747
+  Train / test rows       : 2400 / 600
+  Top features            : day_number (0.98), greenness_score (0.01), ph (0.00), npk_nitrogen (0.00), leaf_area_norm (0.00)
+
+TARGET: yield_per_acre_kg
+  R2 (20% hold-out)       : 89.44%
+  R2 (5-fold CV)          : 88.94% +/- 0.4
+  Accuracy (within +/-10 %) : 99.0%
+  MAE                     : 16.001
+  RMSE                    : 20.249
+  Train / test rows       : 2400 / 600
+  Top features            : npk_nitrogen (0.31), day_number (0.30), npk_phosphorus (0.09), leaf_area_norm (0.07), npk_potassium (0.06)
+
+NOTES
+  - R2 is a regression metric; 'Accuracy' here is the share of
+    predictions inside the stated tolerance, not classification accuracy.
+  - These scores come from SYNTHETIC labels. Real performance is
+    measured on live data by retrain_growth_model.py.
