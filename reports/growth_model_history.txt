@@ -1,0 +1,4 @@
+[2026-10-28T11:42:11] INITIAL TRAINING  baseline=3000 real_photos=53
+  height_cm: R2 98.9% | accuracy 73.0% | MAE 1.424
+  yield_per_acre_kg: R2 89.44% | accuracy 99.0% | MAE 16.001
+======================================================================

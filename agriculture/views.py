@@ -20,6 +20,7 @@ from .ml_utils import (
     build_multimodal_growth_state, run_growth_prediction_model,
     run_recommendation_engine,
     format_disease_name, calculate_agronomic_advisory,
+    slot_sensor_average,
 )
 from .auto_retrain import maybe_trigger_retrain
 
@@ -426,7 +427,7 @@ def api_simulate_sensor(request, session_id):
         )
 
         today = date.today()
-        slot = 'morning' if timezone.now().hour < 14 else 'evening'
+        slot = 'morning' if timezone.localtime().hour < 14 else 'evening'
         rec, _ = DailyGrowthRecord.objects.get_or_create(
             session=session, date=today, slot=slot,
             defaults={'day_number': session.days_since_sowing},
@@ -584,7 +585,7 @@ def api_sensor_data(request, session_id):
         )
 
         today = date.today()
-        slot  = 'morning' if timezone.now().hour < 14 else 'evening'
+        slot  = 'morning' if timezone.localtime().hour < 14 else 'evening'
         record, created = DailyGrowthRecord.objects.get_or_create(
             session=session, date=today, slot=slot,
             defaults={
@@ -876,7 +877,7 @@ def api_upload_growth_image(request, session_id):
         if not image_file:
             return JsonResponse({'error': 'No image provided'}, status=400)
 
-        slot = request.POST.get('slot', 'morning' if timezone.now().hour < 14 else 'evening')
+        slot = request.POST.get('slot', 'morning' if timezone.localtime().hour < 14 else 'evening')
 
         plant_img = PlantImage.objects.create(
             image       = image_file,
@@ -905,15 +906,24 @@ def api_upload_growth_image(request, session_id):
         diseased, disease_name, confidence, model_acc, treatment, low_confidence = disease_res[:6]
 
         # ── 2. MULTIMODAL STATE FUSION & 3. PREDICTION MODEL ───────────────
+                # Mean of today's real sensor burst for this slot (same rule as training)
         latest_sensor = session.sensor_readings.order_by('-timestamp').first()
+        avg, _n = slot_sensor_average(session, date.today(), slot)
+        if _n == 0:
+            avg = {}
+        def _sv(name, default):
+            v = avg.get(name)
+            if v is None and latest_sensor is not None:
+                v = getattr(latest_sensor, name)
+            return v if v is not None else default
         growth_result = predict_growth(
-            ph          = latest_sensor.ph            if latest_sensor and latest_sensor.ph is not None else 6.6,
-            nitrogen    = latest_sensor.npk_nitrogen   if latest_sensor and latest_sensor.npk_nitrogen is not None else 60.0,
-            phosphorus  = latest_sensor.npk_phosphorus if latest_sensor and latest_sensor.npk_phosphorus is not None else 32.0,
-            potassium   = latest_sensor.npk_potassium  if latest_sensor and latest_sensor.npk_potassium is not None else 52.0,
-            temperature = latest_sensor.temperature    if latest_sensor and latest_sensor.temperature is not None else 28.0,
-            humidity    = latest_sensor.humidity       if latest_sensor and latest_sensor.humidity is not None else 65.0,
-            moisture    = latest_sensor.soil_moisture  if latest_sensor and latest_sensor.soil_moisture is not None else 48.0,
+            ph          = _sv('ph', 6.6),
+            nitrogen    = _sv('npk_nitrogen', 60.0),
+            phosphorus  = _sv('npk_phosphorus', 32.0),
+            potassium   = _sv('npk_potassium', 52.0),
+            temperature = _sv('temperature', 28.0),
+            humidity    = _sv('humidity', 65.0),
+            moisture    = _sv('soil_moisture', 48.0),
             day_number  = session.days_since_sowing,
             field_acres = session.field_acres,
             session     = session,
@@ -945,7 +955,13 @@ def api_upload_growth_image(request, session_id):
         record.actual_leaf_area_cm2         = plant_area_cm2
         record.canopy_size_cm2              = canopy_size_cm2
         record.estimated_plant_height_cm    = estimated_plant_height
-        record.actual_height_cm             = estimated_plant_height
+        prev_gf = record.growth_features or {}
+        keep_measured = (prev_gf.get('height_source') == 'measured'
+                         and record.actual_height_cm is not None)
+        if not keep_measured:
+            record.actual_height_cm = estimated_plant_height   # chart value only
+        growth_features = dict(growth_features)
+        growth_features['height_source'] = 'measured' if keep_measured else 'image_estimate'
         record.growth_features              = growth_features
 
         record.predicted_height_cm          = growth_result['predicted_height_cm']

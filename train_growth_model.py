@@ -1,285 +1,298 @@
 """
 train_growth_model.py
-─────────────────────
-Train the Green Gram growth & yield model using a STACKED ENSEMBLE of
-RandomForestRegressor (level-0) + GradientBoostingRegressor (level-1 meta).
+Initial training for the Smart Agriculture multimodal growth model.
 
-WHY THIS ENSEMBLE?
-──────────────────
-  • RandomForest handles noisy, non-linear sensor+image interactions well and
-    is robust to outliers (common in IoT data).
-  • GradientBoosting as the meta-learner corrects systematic residual errors
-    from the Random Forest, squeezing out extra accuracy.
-  • Cross-validated out-of-fold (OOF) predictions are used to train the
-    meta-learner, preventing data leakage and giving reliable R² estimates.
+DATA USED
+  1. dataset/green_gram_growth_dataset.csv   -> sensor features + labels
+                                               (image columns are SYNTHETIC)
+  2. dataset/real_image_features.csv         -> REAL camera images, no labels
 
-FEATURES (11):
-  Sensor (8): ph, npk_nitrogen, npk_phosphorus, npk_potassium,
-              temperature, humidity, soil_moisture, day_number
-  Image  (3): greenness_score, leaf_coverage_percent, leaf_area_norm
+The CSV rows and the real photos are NOT paired, so a photo is never glued
+to a CSV row. Instead the real photos are used to CALIBRATE the image
+columns: the synthetic image values are rank-mapped onto the real camera's
+value range, so the model learns on the same scale your live camera
+produces. Real labelled data (sensor + photo + measured height) is added
+later by retrain_growth_model.py.
+
+Every run writes:
+  reports/training_report_<time>.txt, reports/latest_training_report.txt
+  reports/growth_model_history.txt   (one block appended per run)
 
 Usage:
-    python train_growth_model.py                    ← auto-generates dataset first
-    python train_growth_model.py --csv your.csv     ← use your own CSV
-    python train_growth_model.py --no-generate      ← skip dataset generation
-
-Your CSV must have columns:
-    ph, npk_nitrogen, npk_phosphorus, npk_potassium,
-    temperature, humidity, soil_moisture, day_number,
-    greenness_score, leaf_coverage_percent, leaf_area_norm,
-    height_cm, yield_per_acre_kg
-
-Output: ml_models/growth_model.pkl  (auto-loaded by Django on next request)
+  python train_growth_model.py
+  python train_growth_model.py --no-calibrate
 """
 
 import argparse
-import sys
+from datetime import datetime
+from pathlib import Path
+import time
+
+import joblib
 import numpy as np
 import pandas as pd
-from pathlib import Path
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.pipeline import Pipeline
 
-# Ensure UTF-8 output on Windows consoles
-if sys.platform == 'win32':
-    try:
-        sys.stdout.reconfigure(encoding='utf-8')
-    except Exception:
-        pass
+BASE_DIR = Path(__file__).resolve().parent
+DATASET_DIR = BASE_DIR / "dataset"
+MODEL_DIR = BASE_DIR / "ml_models"
+REPORT_DIR = BASE_DIR / "reports"
 
-from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
-from sklearn.model_selection import KFold, train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import r2_score, mean_absolute_error
-import joblib
+CSV_PATH = DATASET_DIR / "green_gram_growth_dataset.csv"
+REAL_IMAGE_CSV = DATASET_DIR / "real_image_features.csv"
+MODEL_PATH = MODEL_DIR / "growth_model.pkl"
+HISTORY_PATH = REPORT_DIR / "growth_model_history.txt"
 
-try:
-    from xgboost import XGBRegressor
-    HAS_XGBOOST = True
-except ImportError:
-    HAS_XGBOOST = False
-
-# ── Paths ─────────────────────────────────────────────────────────────────────
-BASE_DIR    = Path(__file__).resolve().parent
-DEFAULT_CSV = BASE_DIR / 'dataset' / 'green_gram_growth_dataset.csv'
-MODEL_OUT   = BASE_DIR / 'ml_models' / 'growth_model.pkl'
-
-FEATURES = [
-    'ph', 'npk_nitrogen', 'npk_phosphorus', 'npk_potassium',
-    'temperature', 'humidity', 'soil_moisture', 'day_number',
-    # image-derived features
-    'greenness_score', 'leaf_coverage_percent', 'leaf_area_norm',
+SENSOR_FEATURES = [
+    "ph", "npk_nitrogen", "npk_phosphorus", "npk_potassium",
+    "temperature", "humidity", "soil_moisture", "day_number",
 ]
+IMAGE_FEATURES = [
+    "greenness_score", "leaf_coverage_percent", "leaf_area_norm",
+]
+FEATURES = SENSOR_FEATURES + IMAGE_FEATURES
+TARGETS = ["height_cm", "yield_per_acre_kg"]
 
-# ── Gradient Boosting & XGBoost Models ────────────────────────────────────────
+# "Accuracy" for a regression model = share of predictions inside a tolerance.
+TOLERANCE_TEXT = {
+    "height_cm": "within +/-2 cm",
+    "yield_per_acre_kg": "within +/-10 %",
+}
 
-def build_rf(seed=42):
-    return RandomForestRegressor(
-        n_estimators=300,
-        max_depth=None,
-        min_samples_split=4,
-        min_samples_leaf=2,
-        max_features='sqrt',
-        n_jobs=-1,
-        random_state=seed,
-    )
 
-def build_gbr_meta(seed=42):
-    """GradientBoostingRegressor (meta-learner / direct booster)."""
-    return GradientBoostingRegressor(
-        n_estimators=200,
-        learning_rate=0.05,
-        max_depth=4,
-        min_samples_split=5,
-        subsample=0.8,
-        random_state=seed,
-    )
-
-def build_xgboost(seed=42):
-    """XGBoost Regressor as specified in the growth monitoring architecture."""
-    if HAS_XGBOOST:
-        return XGBRegressor(
-            n_estimators=250,
-            learning_rate=0.04,
-            max_depth=4,
-            subsample=0.85,
-            colsample_bytree=0.85,
-            random_state=seed,
+def make_pipeline():
+    return Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("model", RandomForestRegressor(
+            n_estimators=300,
+            min_samples_leaf=2,
+            random_state=42,
             n_jobs=-1,
-        )
-    return build_gbr_meta(seed)
+        )),
+    ])
 
 
-def stacked_train(X_tr, y_tr, n_splits=5, seed=42):
-    """
-    Train level-0 RandomForest with k-fold OOF predictions,
-    then fit a GBR meta-learner on those OOF predictions.
-    Also trains an XGBoost booster.
-    """
-    kf = KFold(n_splits=n_splits, shuffle=True, random_state=seed)
-    oof_preds = np.zeros(len(y_tr))
-
-    for fold, (tr_idx, val_idx) in enumerate(kf.split(X_tr)):
-        rf_fold = build_rf(seed + fold)
-        rf_fold.fit(X_tr[tr_idx], y_tr[tr_idx])
-        oof_preds[val_idx] = rf_fold.predict(X_tr[val_idx])
-
-    meta = build_gbr_meta(seed)
-    meta.fit(oof_preds.reshape(-1, 1), y_tr)
-
-    rf_full = build_rf(seed)
-    rf_full.fit(X_tr, y_tr)
-
-    xgb_model = build_xgboost(seed)
-    xgb_model.fit(X_tr, y_tr)
-
-    return rf_full, meta, xgb_model
+def within_tolerance(target, y_true, y_pred):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    if target == "height_cm":
+        ok = np.abs(y_true - y_pred) <= 2.0
+    else:
+        ok = np.abs(y_true - y_pred) <= 0.10 * np.abs(y_true)
+    return round(float(ok.mean()) * 100, 2)
 
 
-def stacked_predict(X, rf_model, meta_model):
-    rf_preds = rf_model.predict(X)
-    return meta_model.predict(rf_preds.reshape(-1, 1))
+def metrics(y_true, y_pred, target="height_cm"):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    out = {
+        "mae": round(float(mean_absolute_error(y_true, y_pred)), 3),
+        "rmse": round(float(np.sqrt(mean_squared_error(y_true, y_pred))), 3),
+        "accuracy_percent": within_tolerance(target, y_true, y_pred),
+        "rows": int(len(y_true)),
+    }
+    # R2 is unreliable on very few rows, so it is shown only from 10 rows up
+    out["r2_percent"] = (
+        round(float(r2_score(y_true, y_pred)) * 100, 2)
+        if len(y_true) >= 10 else None
+    )
+    return out
 
 
-# ── Training pipeline ─────────────────────────────────────────────────────────
+def fmt(value, suffix=""):
+    return "n/a" if value is None else f"{value}{suffix}"
 
-def train(csv_path: Path):
-    print(f"\n{'='*60}")
-    print("  Smart Agriculture - Growth Model Training")
-    print(f"  Gradient Boosting / XGBoost Ensemble")
-    print(f"  Features: {len(FEATURES)} (sensor + image)")
-    print(f"{'='*60}\n")
 
-    print(f"[1/5] Loading dataset: {csv_path}")
-    df = pd.read_csv(csv_path).dropna(subset=FEATURES + ['height_cm', 'yield_per_acre_kg'])
-    print(f"      Rows: {len(df)}")
-    print(f"      Columns: {list(df.columns)}\n")
+# ── real image calibration ───────────────────────────────────────────────────
 
-    X = df[FEATURES].values
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+def load_real_images():
+    if not REAL_IMAGE_CSV.exists():
+        return None
+    real = pd.read_csv(REAL_IMAGE_CSV)
+    cols = ["greenness_score", "leaf_coverage_percent"]
+    if any(c not in real.columns for c in cols):
+        return None
+    real = real.dropna(subset=cols)
+    return real if len(real) >= 10 else None
 
-    results = {}
 
-    for target_col, key, label, unit in [
-        ('yield_per_acre_kg', 'yield', 'Yield  (kg/acre)', 'kg/acre'),
-        ('height_cm',         'height', 'Height (cm)',     'cm'),
-    ]:
-        y = df[target_col].values
-        X_tr, X_te, y_tr, y_te = train_test_split(
-            X_scaled, y, test_size=0.2, random_state=42
-        )
-
-        print(f"[2/5] Training {label} Gradient Boosting / XGBoost models ...")
-
-        # Level-0: RandomForest (with OOF) + Level-1: GBR meta + Level-1: XGBoost
-        rf_model, meta_model, xgb_model = stacked_train(X_tr, y_tr, n_splits=5, seed=42)
-
-        # Evaluate stacked predictions on held-out test set
-        y_pred_stack = stacked_predict(X_te, rf_model, meta_model)
-        r2_stack  = round(r2_score(y_te, y_pred_stack) * 100, 2)
-        mae_stack = round(mean_absolute_error(y_te, y_pred_stack), 2)
-
-        # Evaluate XGBoost
-        y_pred_xgb = xgb_model.predict(X_te)
-        r2_xgb = round(r2_score(y_te, y_pred_xgb) * 100, 2)
-        mae_xgb = round(mean_absolute_error(y_te, y_pred_xgb), 2)
-
-        # Compare with RF alone (baseline)
-        y_pred_rf = rf_model.predict(X_te)
-        r2_rf  = round(r2_score(y_te, y_pred_rf) * 100, 2)
-
-        print(f"      RandomForest baseline R2: {r2_rf}%")
-        print(f"      GradientBoosting Meta R2: {r2_stack}%  MAE: +/-{mae_stack} {unit}")
-        print(f"      XGBoost Model         R2: {r2_xgb}%  MAE: +/-{mae_xgb} {unit}")
-        chosen = max(r2_stack, r2_xgb)
-
-        # Feature importance from the RF (interpretable)
-        fi = sorted(zip(FEATURES, rf_model.feature_importances_), key=lambda x: -x[1])
-        print(f"      Feature importance ({label}):")
-        for name, imp in fi:
-            bar = '#' * int(imp * 40)
-            print(f"        {name:<25} {bar:<25} {round(imp*100, 1)}%")
-        print()
-
-        results[key] = {
-            'rf':    rf_model,
-            'meta':  meta_model,
-            'xgb':   xgb_model,
-            'r2':    chosen,
-            'mae':   min(mae_stack, mae_xgb),
+def calibrate_to_real(df, real):
+    """Rank-map synthetic image columns onto the real camera's range."""
+    out = df.copy()
+    gap = {}
+    for col in ("greenness_score", "leaf_coverage_percent"):
+        gap[col] = {
+            "synthetic_mean": round(float(df[col].mean()), 2),
+            "synthetic_max": round(float(df[col].max()), 2),
+            "real_mean": round(float(real[col].mean()), 2),
+            "real_max": round(float(real[col].max()), 2),
         }
-
-    print("[3/5] Generating actual vs predicted summary ...")
-    y_yield_actual = df['yield_per_acre_kg'].values
-    y_ht_actual    = df['height_cm'].values
-    y_yield_pred   = stacked_predict(X_scaled, results['yield']['rf'], results['yield']['meta'])
-    y_ht_pred      = stacked_predict(X_scaled, results['height']['rf'], results['height']['meta'])
-
-    report_df = df[['day_number', 'greenness_score', 'leaf_coverage_percent']].copy()
-    report_df['actual_yield']       = np.round(y_yield_actual, 1)
-    report_df['predicted_yield']    = np.round(y_yield_pred,   1)
-    report_df['yield_error']        = np.round(y_yield_pred - y_yield_actual, 1)
-    report_df['actual_height']      = np.round(y_ht_actual, 1)
-    report_df['predicted_height']   = np.round(y_ht_pred,   1)
-    report_df['height_error']       = np.round(y_ht_pred - y_ht_actual, 1)
-
-    report_path = BASE_DIR / 'dataset' / 'actual_vs_predicted_report.csv'
-    report_path.parent.mkdir(exist_ok=True)
-    report_df.to_csv(report_path, index=False)
-    print(f"      Saved -> {report_path}\n")
-
-    print("[4/5] Saving model ...")
-    MODEL_OUT.parent.mkdir(exist_ok=True)
-    joblib.dump({
-        # Yield sub-model
-        'yield_rf':       results['yield']['rf'],
-        'yield_meta':     results['yield']['meta'],
-        'yield_xgb':      results['yield']['xgb'],
-        'yield_accuracy': results['yield']['r2'],
-        'yield_mae':      results['yield']['mae'],
-        # Height sub-model
-        'height_rf':      results['height']['rf'],
-        'height_meta':    results['height']['meta'],
-        'height_xgb':     results['height']['xgb'],
-        'height_accuracy': results['height']['r2'],
-        'height_mae':     results['height']['mae'],
-        # Shared scaler
-        'scaler':         scaler,
-        'features':       FEATURES,
-        'model_version':  '3.0-gradient-boosting-xgboost',
-        'model_family':   'Gradient Boosting / XGBoost',
-    }, MODEL_OUT)
-    print(f"      Saved -> {MODEL_OUT}\n")
-
-    print("[5/5] Summary")
-    print(f"{'-'*45}")
-    print(f"  Yield  R2: {results['yield']['r2']}%   MAE: +/-{results['yield']['mae']} kg/acre")
-    print(f"  Height R2: {results['height']['r2']}%   MAE: +/-{results['height']['mae']} cm")
-    print(f"  Features : {len(FEATURES)} (8 sensor + 3 image)")
-    print(f"  Architecture: Gradient Boosting / XGBoost")
-    print(f"{'-'*45}")
-    print("\n  Growth model trained and saved successfully.\n")
+        ranks = df[col].rank(method="average", pct=True).to_numpy()
+        out[col] = np.round(np.quantile(real[col].to_numpy(), ranks), 2)
+    # keep the same relation the live pipeline uses: norm = coverage / 100
+    out["leaf_area_norm"] = np.round(out["leaf_coverage_percent"] / 100.0, 4)
+    return out, gap
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--csv', default=str(DEFAULT_CSV), help='Path to training CSV')
-    parser.add_argument('--no-generate', action='store_true',
-                        help='Skip dataset generation (use existing CSV)')
-    args = parser.parse_args()
-
-    csv_path = Path(args.csv)
-
-    if not args.no_generate:
-        print("[0/5] Generating synthetic dataset …")
-        from generate_growth_dataset import generate
-        df_gen = generate(n_rows=3000, seed=42)
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        df_gen.to_csv(csv_path, index=False)
-        print(f"      Generated {len(df_gen)} rows → {csv_path}\n")
-
+def load_baseline(csv_path=CSV_PATH, calibrate=True):
+    """Return (baseline_df, info). Generates the CSV if it is missing."""
+    csv_path = Path(csv_path)
     if not csv_path.exists():
-        print(f"Error: CSV not found at {csv_path}")
-        print("Run without --no-generate to auto-create it.")
-        sys.exit(1)
+        print("CSV not found. Generating the documented baseline...")
+        from generate_growth_dataset import generate
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        generate(n_rows=3000, seed=42).to_csv(csv_path, index=False)
 
-    train(csv_path)
+    df = pd.read_csv(csv_path)
+    missing = [c for c in FEATURES + TARGETS if c not in df.columns]
+    if missing:
+        raise ValueError("CSV missing columns: " + ", ".join(missing))
+    df = df.replace([np.inf, -np.inf], np.nan)
+
+    info = {"csv": str(csv_path), "calibrated": False, "real_images": 0, "gap": {}}
+    real = load_real_images() if calibrate else None
+    if real is not None:
+        df, gap = calibrate_to_real(df, real)
+        info.update(calibrated=True, real_images=int(len(real)), gap=gap)
+    return df, info
+
+
+# ── report helpers ───────────────────────────────────────────────────────────
+
+def write_report(lines, prefix, latest_name):
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    text = "\n".join(lines)
+    (REPORT_DIR / f"{prefix}_{stamp}.txt").write_text(text, encoding="utf-8")
+    (REPORT_DIR / latest_name).write_text(text, encoding="utf-8")
+    return REPORT_DIR / f"{prefix}_{stamp}.txt"
+
+
+def append_history(lines):
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    with HISTORY_PATH.open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n" + "=" * 70 + "\n")
+
+
+# ── training ─────────────────────────────────────────────────────────────────
+
+def train(csv_path=CSV_PATH, calibrate=True):
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+
+    df, info = load_baseline(csv_path, calibrate)
+    df = df.dropna(subset=TARGETS).copy()
+    if len(df) < 20:
+        raise ValueError("At least 20 labelled rows are required.")
+
+    X = df[FEATURES].apply(pd.to_numeric, errors="coerce")
+    results, models, importances = {}, {}, {}
+
+    for target in TARGETS:
+        y = pd.to_numeric(df[target])
+        X_tr, X_te, y_tr, y_te = train_test_split(
+            X, y, test_size=0.20, random_state=42
+        )
+        model = make_pipeline()
+        model.fit(X_tr, y_tr)
+        res = metrics(y_te, model.predict(X_te), target)
+        res["train_rows"] = int(len(X_tr))
+        res["test_rows"] = int(len(X_te))
+
+        cv = cross_val_score(make_pipeline(), X, y, cv=5, scoring="r2")
+        res["cv_r2_percent_mean"] = round(float(cv.mean()) * 100, 2)
+        res["cv_r2_percent_std"] = round(float(cv.std()) * 100, 2)
+
+        results[target] = res
+        models[target] = model
+        importances[target] = sorted(
+            zip(FEATURES, model.named_steps["model"].feature_importances_),
+            key=lambda kv: -kv[1],
+        )
+        print(f"{target}: {res}")
+
+    trained_at = datetime.now().isoformat(timespec="seconds")
+    bundle = {
+        "models": models,
+        "features": FEATURES,
+        "sensor_features": SENSOR_FEATURES,
+        "image_features": IMAGE_FEATURES,
+        "targets": TARGETS,
+        "metrics": results,
+        "trained_at": trained_at,
+        "trained_ts": time.time(),
+        "training_csv": info["csv"],
+        "image_calibrated": info["calibrated"],
+        "real_images_used": info["real_images"],
+        "live_rows_used": 0,
+        "model_version": "multimodal-rf-v2",
+        "note": (
+            "Baseline labels are synthetic. Metrics below describe the "
+            "synthetic baseline, not field performance."
+        ),
+    }
+    joblib.dump(bundle, MODEL_PATH)
+
+    lines = [
+        "SMART AGRICULTURE - INITIAL TRAINING REPORT",
+        f"Date: {trained_at}",
+        f"Model version: {bundle['model_version']}",
+        "",
+        "DATA",
+        f"  Baseline CSV rows : {len(df)}  (SYNTHETIC labels and image columns)",
+        f"  Real photos used  : {info['real_images']}  (unlabelled, used only to calibrate image scale)",
+        f"  Image calibration : {'ON' if info['calibrated'] else 'OFF'}",
+        f"  Features          : {', '.join(FEATURES)}",
+        "",
+    ]
+    if info["gap"]:
+        lines.append("REAL vs SYNTHETIC IMAGE SCALE (before calibration)")
+        for col, g in info["gap"].items():
+            lines.append(
+                f"  {col}: synthetic mean {g['synthetic_mean']} (max {g['synthetic_max']})"
+                f"  | real mean {g['real_mean']} (max {g['real_max']})"
+            )
+        lines.append("")
+
+    for target, r in results.items():
+        lines += [
+            f"TARGET: {target}",
+            f"  R2 (20% hold-out)       : {fmt(r['r2_percent'], '%')}",
+            f"  R2 (5-fold CV)          : {r['cv_r2_percent_mean']}% +/- {r['cv_r2_percent_std']}",
+            f"  Accuracy ({TOLERANCE_TEXT[target]}) : {r['accuracy_percent']}%",
+            f"  MAE                     : {r['mae']}",
+            f"  RMSE                    : {r['rmse']}",
+            f"  Train / test rows       : {r['train_rows']} / {r['test_rows']}",
+            "  Top features            : "
+            + ", ".join(f"{n} ({v:.2f})" for n, v in importances[target][:5]),
+            "",
+        ]
+    lines += [
+        "NOTES",
+        "  - R2 is a regression metric; 'Accuracy' here is the share of",
+        "    predictions inside the stated tolerance, not classification accuracy.",
+        "  - These scores come from SYNTHETIC labels. Real performance is",
+        "    measured on live data by retrain_growth_model.py.",
+    ]
+
+    path = write_report(lines, "training_report", "latest_training_report.txt")
+    append_history([
+        f"[{trained_at}] INITIAL TRAINING  baseline={len(df)} real_photos={info['real_images']}",
+        *[f"  {t}: R2 {fmt(r['r2_percent'], '%')} | accuracy {r['accuracy_percent']}% | MAE {r['mae']}"
+          for t, r in results.items()],
+    ])
+    print(f"\nSaved model : {MODEL_PATH}")
+    print(f"Saved report: {path}")
+    print(f"History     : {HISTORY_PATH}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--csv", default=str(CSV_PATH))
+    parser.add_argument("--no-calibrate", action="store_true")
+    args = parser.parse_args()
+    train(Path(args.csv), calibrate=not args.no_calibrate)
