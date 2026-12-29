@@ -105,6 +105,187 @@
     object-fit: cover;
   }
 
+  /* Supported Crops Showcase */
+  .supported-crops-section {
+    background: var(--surface-card);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 22px;
+    margin-bottom: 26px;
+    box-shadow: var(--shadow-sm);
+  }
+  .supported-crops-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .supported-crops-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .supported-crops-title i {
+    color: var(--primary);
+  }
+  .supported-crops-meta {
+    font-size: 0.76rem;
+    color: var(--text-3);
+    margin-top: 2px;
+  }
+  .crop-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crop-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: var(--radius-full);
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .crop-chip i {
+    font-size: 0.72rem;
+    color: var(--primary);
+  }
+  .crop-chip:hover {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    transform: translateY(-1px);
+  }
+  .crop-chip.active {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary-glow);
+  }
+  .crop-chip-count {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--surface-alt);
+    color: var(--text-2);
+  }
+  .crop-chip.active .crop-chip-count {
+    background: var(--primary);
+    color: #ffffff;
+  }
+  .crop-detail-drawer {
+    display: none;
+    margin-top: 14px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border-accent);
+    border-radius: var(--radius-sm);
+  }
+  .crop-detail-drawer.open {
+    display: block;
+  }
+  .crop-detail-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .crop-detail-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .crop-detail-note {
+    font-size: 0.72rem;
+    color: var(--text-3);
+  }
+  .condition-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .condition-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .condition-tag.disease {
+    background: var(--red-light);
+    color: var(--red);
+    border: 1px solid rgba(239, 68, 68, 0.25);
+  }
+  .condition-tag.healthy {
+    background: var(--primary-light);
+    color: var(--primary);
+    border: 1px solid var(--border-accent);
+  }
+  .all-crops-grid {
+    display: none;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .all-crops-grid.open {
+    display: grid;
+  }
+  .crop-info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .crop-info-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .crop-info-card-name {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .crop-info-card-name i {
+    color: var(--primary);
+    font-size: 0.78rem;
+  }
+  .crop-info-card-sub {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
   /* Stats Grid */
   .stats-grid {
     display: grid;
@@ -351,7 +532,7 @@
   /* Print Stylesheet for Diagnostic Certificate */
   @media print {
     body { background: #fff !important; color: #000 !important; }
-    .topnav, .sample-selector-strip, .stats-grid, .card:first-child, .history-section, .btn { display: none !important; }
+    .topnav, .sample-selector-strip, .supported-crops-section, .stats-grid, .card:first-child, .history-section, .btn { display: none !important; }
     .scanner-layout { display: block !important; }
     .result-panel { display: block !important; border: 1px solid #000 !important; box-shadow: none !important; }
   }
@@ -370,14 +551,14 @@
       <div>
         <h1 class="dd-header-title">Deep Learning Leaf Pathology Lab</h1>
         <p class="dd-header-sub">
-          Automated plant disease identification with ResNet-18 Residual CNN fine-tuned across 38 crop disease classes.
+          Automated plant disease identification with ResNet-18 Residual CNN fine-tuned across {{ total_crops }} crops ({{ total_classes }} classes).
         </p>
       </div>
     </div>
 
     <div>
       <span class="badge badge-green" style="font-size:0.8rem;padding:6px 14px">
-        <i class="fa-solid fa-circle-check"></i> CNN Model Loaded (99.7% Accuracy)
+        <i class="fa-solid fa-circle-check"></i> CNN Model Loaded ({{ model_accuracy }}% Accuracy)
       </span>
     </div>
   </div>
@@ -450,6 +631,76 @@
         <div class="stat-label">Inference Latency</div>
         <div class="stat-num">&lt; 85ms</div>
       </div>
+    </div>
+  </div>
+
+  <!-- Supported Crops & Classifiable Diseases -->
+  <div class="supported-crops-section" id="supported-crops-section">
+    <div class="supported-crops-header">
+      <div>
+        <div class="supported-crops-title">
+          <i class="fa-solid fa-seedling"></i>
+          Supported Crops for Classification ({{ total_crops }})
+        </div>
+        <div class="supported-crops-meta">
+          {{ total_diseases }} disease classes &bull; {{ total_healthy }} healthy classes &bull; Click any crop to view conditions this model can detect
+        </div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-all-crops" onclick="toggleAllCropsGrid()">
+        <i class="fa-solid fa-table-cells-large"></i> Show All Diseases
+      </button>
+    </div>
+
+    <div class="crop-chip-list" role="list" aria-label="Supported crops">
+      {% for crop in supported_crops %}
+      <button
+        type="button"
+        class="crop-chip"
+        role="listitem"
+        data-crop-idx="{{ forloop.counter0 }}"
+        onclick="selectSupportedCrop({{ forloop.counter0 }})"
+        title="{{ crop.name }} — {{ crop.total_classes }} class{% if crop.total_classes != 1 %}es{% endif %}"
+      >
+        <i class="fa-solid {% if crop.healthy_only %}fa-circle-check{% else %}fa-leaf{% endif %}"></i>
+        <span>{{ crop.name }}</span>
+        <span class="crop-chip-count">{{ crop.total_classes }}</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="crop-detail-drawer" id="crop-detail-drawer" aria-live="polite">
+      <div class="crop-detail-top">
+        <div class="crop-detail-name">
+          <i class="fa-solid fa-leaf" style="color:var(--primary)"></i>
+          <span id="crop-detail-title"></span>
+        </div>
+        <div class="crop-detail-note" id="crop-detail-note"></div>
+      </div>
+      <div class="condition-tags" id="crop-detail-tags"></div>
+    </div>
+
+    <div class="all-crops-grid" id="all-crops-grid">
+      {% for crop in supported_crops %}
+      <div class="crop-info-card">
+        <div class="crop-info-card-head">
+          <div class="crop-info-card-name">
+            <i class="fa-solid {% if crop.healthy_only %}fa-circle-check{% else %}fa-leaf{% endif %}"></i>
+            <span>{{ crop.name }}</span>
+          </div>
+          <span class="crop-info-card-sub">
+            {{ crop.total_classes }} class{% if crop.total_classes != 1 %}es{% endif %}
+          </span>
+        </div>
+        <div class="condition-tags">
+          {% for d in crop.diseases %}
+          <span class="condition-tag disease"><i class="fa-solid fa-virus"></i> {{ d }}</span>
+          {% endfor %}
+          {% if crop.has_healthy %}
+          <span class="condition-tag healthy"><i class="fa-solid fa-circle-check"></i> Healthy</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
     </div>
   </div>
 
@@ -668,8 +919,80 @@
 
 </div>
 
+{{ supported_crops|json_script:"supported-crops-data" }}
 <script>
+  const supportedCropsData = JSON.parse(
+    document.getElementById('supported-crops-data').textContent || '[]'
+  );
+  let activeCropIdx = null;
   let selectedFile = null;
+
+  function selectSupportedCrop(idx) {
+    const drawer = document.getElementById('crop-detail-drawer');
+    const chips = document.querySelectorAll('.crop-chip');
+
+    if (activeCropIdx === idx && drawer.classList.contains('open')) {
+      drawer.classList.remove('open');
+      chips.forEach(c => c.classList.remove('active'));
+      activeCropIdx = null;
+      return;
+    }
+
+    const crop = supportedCropsData[idx];
+    if (!crop) return;
+
+    activeCropIdx = idx;
+    chips.forEach((c, i) => c.classList.toggle('active', i === idx));
+
+    document.getElementById('crop-detail-title').textContent = crop.name;
+    const notes = [];
+    if (crop.disease_count > 0) {
+      notes.push(`${crop.disease_count} disease${crop.disease_count === 1 ? '' : 's'}`);
+    }
+    if (crop.has_healthy) {
+      notes.push('Healthy class');
+    } else {
+      notes.push('No healthy class in model');
+    }
+    if (crop.healthy_only) {
+      notes.push('Healthy foliage only');
+    }
+    document.getElementById('crop-detail-note').textContent = notes.join(' • ');
+
+    const tagsEl = document.getElementById('crop-detail-tags');
+    tagsEl.innerHTML = '';
+
+    crop.diseases.forEach(disease => {
+      const span = document.createElement('span');
+      span.className = 'condition-tag disease';
+      const icon = document.createElement('i');
+      icon.className = 'fa-solid fa-virus';
+      span.appendChild(icon);
+      span.appendChild(document.createTextNode(' ' + disease));
+      tagsEl.appendChild(span);
+    });
+
+    if (crop.has_healthy) {
+      const span = document.createElement('span');
+      span.className = 'condition-tag healthy';
+      const icon = document.createElement('i');
+      icon.className = 'fa-solid fa-circle-check';
+      span.appendChild(icon);
+      span.appendChild(document.createTextNode(' Healthy'));
+      tagsEl.appendChild(span);
+    }
+
+    drawer.classList.add('open');
+  }
+
+  function toggleAllCropsGrid() {
+    const grid = document.getElementById('all-crops-grid');
+    const btn = document.getElementById('btn-toggle-all-crops');
+    const isOpen = grid.classList.toggle('open');
+    btn.innerHTML = isOpen
+      ? '<i class="fa-solid fa-chevron-up"></i> Hide All Diseases'
+      : '<i class="fa-solid fa-table-cells-large"></i> Show All Diseases';
+  }
 
   function handleFileSelect(input) {
     if (input.files && input.files[0]) {

@@ -1069,6 +1069,75 @@ GENERIC_UNMAPPED_TREATMENT = {
 }
 
 
+def _format_crop_label(raw_crop):
+    """Convert raw dataset crop prefix into a clean display label."""
+    if not raw_crop:
+        return 'Unknown'
+    aliases = {
+        'Pepper,_bell': 'Bell Pepper',
+        'Corn_(maize)': 'Corn (Maize)',
+        'Cherry_(including_sour)': 'Cherry (incl. Sour)',
+    }
+    if raw_crop in aliases:
+        return aliases[raw_crop]
+    return raw_crop.replace('_', ' ').replace(',', '').strip()
+
+
+def _format_condition_label(raw_condition):
+    """Convert raw dataset disease suffix into a clean display label."""
+    if not raw_condition:
+        return 'Unknown'
+    label = ' '.join(raw_condition.replace('_', ' ').split())
+    return label.replace('Haunglongbing', 'Huanglongbing')
+
+
+def get_supported_crops_summary():
+    """
+    Group loaded disease model classes by crop so the UI always reflects
+    the exact crops and conditions defined in ml_models/disease_classes.txt.
+    """
+    classes = get_disease_classes()
+    crop_map = {}
+
+    for raw_cls in classes:
+        if '___' in raw_cls:
+            raw_crop, raw_condition = raw_cls.split('___', 1)
+        else:
+            raw_crop, raw_condition = 'Rice', raw_cls
+
+        crop_name = _format_crop_label(raw_crop)
+        if crop_name not in crop_map:
+            crop_map[crop_name] = {
+                'name': crop_name,
+                'raw_name': raw_crop,
+                'diseases': [],
+                'has_healthy': False,
+                'total_classes': 0,
+            }
+
+        entry = crop_map[crop_name]
+        entry['total_classes'] += 1
+        if raw_condition.strip().lower() == 'healthy':
+            entry['has_healthy'] = True
+        else:
+            entry['diseases'].append(_format_condition_label(raw_condition))
+
+    crops = []
+    for entry in crop_map.values():
+        entry['disease_count'] = len(entry['diseases'])
+        entry['healthy_only'] = entry['disease_count'] == 0 and entry['has_healthy']
+        crops.append(entry)
+
+    crops.sort(key=lambda c: c['name'].lower())
+    return {
+        'crops': crops,
+        'total_crops': len(crops),
+        'total_classes': len(classes),
+        'total_diseases': sum(c['disease_count'] for c in crops),
+        'total_healthy': sum(1 for c in crops if c['has_healthy']),
+    }
+
+
 def format_disease_name(raw_name):
     """Convert raw dataset class name like 'Tomato___Early_blight' into 'Tomato - Early Blight'."""
     if not raw_name:

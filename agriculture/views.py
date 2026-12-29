@@ -20,6 +20,7 @@ from .ml_utils import (
     build_multimodal_growth_state, run_growth_prediction_model,
     run_recommendation_engine,
     format_disease_name, calculate_agronomic_advisory,
+    get_supported_crops_summary, get_disease_model_accuracy,
 )
 from .auto_retrain import maybe_trigger_retrain
 
@@ -289,15 +290,23 @@ def session_detail(request, session_id):
 
 
 def disease_detection(request):
-    recent       = PlantImage.objects.filter(processed=True).order_by('-uploaded_at')[:20]
-    total_scans  = PlantImage.objects.filter(processed=True).count()
+    recent        = PlantImage.objects.filter(processed=True).order_by('-uploaded_at')[:20]
+    total_scans   = PlantImage.objects.filter(processed=True).count()
     disease_found = PlantImage.objects.filter(processed=True, disease_detected=True).count()
     healthy_found = PlantImage.objects.filter(processed=True, disease_detected=False).count()
+    crops_summary = get_supported_crops_summary()
+    model_acc     = get_disease_model_accuracy() or 99.7
     return render(request, 'agriculture/disease_detection.html', {
-        'recent_images': recent,
-        'total_scans':   total_scans,
-        'disease_found': disease_found,
-        'healthy_found': healthy_found,
+        'recent_images':       recent,
+        'total_scans':         total_scans,
+        'disease_found':       disease_found,
+        'healthy_found':       healthy_found,
+        'supported_crops':     crops_summary['crops'],
+        'total_crops':         crops_summary['total_crops'],
+        'total_classes':       crops_summary['total_classes'],
+        'total_diseases':      crops_summary['total_diseases'],
+        'total_healthy':       crops_summary['total_healthy'],
+        'model_accuracy':      model_acc,
     })
 
 
