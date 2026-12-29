@@ -1,2 +1,18 @@
+[project]
+name = "smart-agriculture"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=4.2,<5.0",
+    "djangorestframework",
+    "django-cors-headers",
+    "Pillow",
+    "scikit-learn",
+    "numpy",
+    "joblib",
+    "torch",
+    "torchvision",
+]
+
 [tool.vercel]
 entrypoint = "smart_agri.wsgi:application"
