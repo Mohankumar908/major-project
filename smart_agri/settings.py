@@ -60,3 +60,5 @@ LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'Asia/Kolkata'
 USE_TZ = True
 DEFAULT_CHARSET = 'utf-8'
+
+WSGI_APPLICATION = 'smart_agri.wsgi.application'
